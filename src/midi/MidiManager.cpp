@@ -21,6 +21,10 @@
 #include "MidiManager.h"
 #include "core/MainController.h"
 
+void RtmidiError( RtMidiError::Type type, const std::string &errorText, void *userData )
+{
+    qWarning() << errorText.c_str() << "\n";
+}
 
 MidiEvent MidiEvent::FromRawMessage(QString /*portName*/, const std::vector<unsigned char> &message) {
     if (message.size() < 2) {
@@ -82,6 +86,7 @@ MidiInputDevice::MidiInputDevice(uint portNumber, QObject *parent)
 		m_input->openPort(m_portNumber);
         m_portName = QString::fromStdString(m_input->getPortName(m_portNumber));
         m_input->setCallback(&staticMidiCallback, static_cast<void*>(this));
+        m_input->setErrorCallback(RtmidiError);
     } catch ( RtMidiError &error ) {
 		qCritical() << "An error occured while creating RtMidiIn object:";
         error.printMessage();
@@ -99,6 +104,7 @@ MidiInputDevice::MidiInputDevice(QObject* parent)
 		m_portName = "Luminosus In";
 		m_input->openVirtualPort(m_portName.toStdString());
         m_input->setCallback(&staticMidiCallback, static_cast<void*>(this));
+        m_input->setErrorCallback(RtmidiError);
 	} catch ( RtMidiError &error ) {
 		qCritical() << "An error occured while creating virtual RtMidiIn object:";
 		error.printMessage();
@@ -352,6 +358,7 @@ void MidiManager::refreshOutputs() {
             return;
         }
 
+        output->setErrorCallback(RtmidiError);
         m_outputs.push_back(output);
         m_outputPortNames.push_back(portName);
     }
