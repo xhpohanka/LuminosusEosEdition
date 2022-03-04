@@ -250,7 +250,7 @@ void MidiManager::refreshInputs() {
     }
     QVector<unsigned int> toDelete;
     for (int i = 0; i < m_inputPortNames.size(); i++) {
-        if (!availablePorts.contains(m_inputPortNames[i])) {
+        if (!availablePorts.contains(m_inputPortNames[i]) || !m_inputs[i]->isOpen()) {
             toDelete.push_back((unsigned int) i);
         }
     }

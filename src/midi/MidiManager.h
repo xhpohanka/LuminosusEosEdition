@@ -172,6 +172,8 @@ public:
      */
     QString getPortName() const { return m_portName; }
 
+    bool isOpen() const { return m_input->isPortOpen(); };
+
 signals:
 	/**
 	 * @brief eventReceived will be emitted when a Midi event has been received
