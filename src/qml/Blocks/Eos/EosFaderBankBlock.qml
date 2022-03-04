@@ -13,7 +13,7 @@ BlockBase {
     Timer {
         id: blinkTimer
         interval: 200
-        running: false
+        running: block.attr("catchFaders").val
         repeat: true
         property bool state: true
         property bool stopRequest: false
