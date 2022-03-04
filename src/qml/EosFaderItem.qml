@@ -79,7 +79,7 @@ StretchColumn {
             block.setFaderLevelFromExt(index, externalValue)
         }
         mappingID: block.getUid() + "fader" + modelData
-        feedbackEnabled: parent.feedbackEnabled
+        feedbackEnabled: parent.feedbackEnabled && !fireButton.active
     }
     PushButton {
         id: stopButton
