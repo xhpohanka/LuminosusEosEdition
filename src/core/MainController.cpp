@@ -15,7 +15,7 @@
 
 #include <string>
 
-MainController::MainController(QQmlApplicationEngine& qmlEngine, QString templateFile, bool forceImport, QObject* parent)
+MainController::MainController(QQmlApplicationEngine& qmlEngine, QString templateFile, bool forceImport, bool minimized, QObject* parent)
     : QObject(parent)
     , m_guiManager(this, qmlEngine)
     , m_logManager(this)
@@ -100,7 +100,7 @@ MainController::MainController(QQmlApplicationEngine& qmlEngine, QString templat
     QQmlEngine::setObjectOwnership(&m_handoffManager, QQmlEngine::CppOwnership);
     QQmlEngine::setObjectOwnership(m_keyboardEmulator, QQmlEngine::CppOwnership);
 
-    m_guiManager.createAndShowWindow();
+    m_guiManager.createAndShowWindow(minimized);
 
     // restore app settings and last project:
     restoreApp();

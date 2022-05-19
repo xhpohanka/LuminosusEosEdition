@@ -55,7 +55,7 @@ void GuiManager::setBackgroundName(QString value) {
     emit backgroundNameChanged();
 }
 
-void GuiManager::createAndShowWindow() {
+void GuiManager::createAndShowWindow(bool minimized) {
     // make this MainController accessable from QML with a context variable
     // the access to all other manager instances is done using this controller
     m_qmlEngine.rootContext()->setContextProperty("controller", m_controller);
@@ -108,6 +108,8 @@ void GuiManager::createAndShowWindow() {
 
     m_window->setIcon(QIcon(":/images/icon/app_icon_512.png"));
     m_window->show();
+    if (minimized)
+        m_window->setVisibility(QQuickWindow::Minimized);
 }
 
 void GuiManager::restoreWindowGeometry(const QRect windowGeometry, bool maximized) const {

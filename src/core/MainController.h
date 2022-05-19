@@ -72,7 +72,7 @@ public:
      * @param parent the QObject parent
      */
     explicit MainController(QQmlApplicationEngine& qmlEngine, QString templateFile,
-                            bool forceImport = false, QObject *parent = nullptr);
+                            bool forceImport = false, bool minimized = false, QObject *parent = nullptr);
 
 
 signals:
