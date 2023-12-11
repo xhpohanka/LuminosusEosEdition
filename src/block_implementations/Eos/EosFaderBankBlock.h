@@ -117,6 +117,7 @@ protected:
     QVector<QElapsedTimer> m_lastOscTime;
     BoolAttribute m_feedbackEnabled;
     BoolAttribute m_masterPair;
+    bool m_wasMaster = false;
 
     const double m_catchThresh;
 };

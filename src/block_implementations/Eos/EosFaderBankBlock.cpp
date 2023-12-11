@@ -272,12 +272,15 @@ void EosFaderBankBlock::setMasterPair() {
     if (m_masterPair) {
         m_numFaders = 2;
         m_bankIndex = QString::number(0);
+        m_wasMaster = true;
 
         updateFaderCount();
     }
     else {
         m_bankIndex = QString::number(m_controller->eosManager()->getNewFaderBankNumber());
-        m_numFaders = 10;
+        if (m_wasMaster)
+            m_numFaders = 10;
+        m_wasMaster = false;
         updateFaderCount();
     }
 }
