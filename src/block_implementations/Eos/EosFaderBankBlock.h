@@ -1,7 +1,7 @@
 #ifndef EOSFADERBANKBLOCK_H
 #define EOSFADERBANKBLOCK_H
 
-#include <QDateTime>
+#include <QElapsedTimer>
 #include "core/block_data/BlockBase.h"
 #include "eos_specific/EosOSCMessage.h"
 #include "core/block_data/OneOutputBlock.h"
@@ -16,6 +16,7 @@ class EosFaderBankBlock: public OneOutputBlock
     Q_PROPERTY(QString bankLabel READ getBankLabel NOTIFY bankLabelChanged)
     Q_PROPERTY(QList<QString> faderLabels READ getFaderLabels NOTIFY faderLabelsChanged)
     Q_PROPERTY(QList<qreal> faderLevels READ getFaderLevels NOTIFY faderLevelsChanged)
+    Q_PROPERTY(QList<bool> faderSync READ getFaderSync NOTIFY faderSyncChanged)
 
 public:
 
@@ -51,6 +52,7 @@ signals:
     void bankLabelChanged();
     void faderLabelsChanged();
     void faderLevelsChanged();
+    void faderSyncChanged();
 
 public slots:
     virtual BlockInfo getBlockInfo() const override { return info(); }
@@ -65,6 +67,8 @@ public slots:
     void setFaderLabelFromOsc(int faderIndex, QString label);
 
     QList<qreal> getFaderLevels() const { return m_faderLevels.toList(); }
+    QList<bool> getFaderSync() const { return m_faderSync.toList(); }
+
     void setFaderLevel(int faderIndex, qreal value);
     void setFaderLevelFromGui(int faderIndex, qreal value);
     void setFaderLevelFromExt(int faderIndex, qreal value);
@@ -74,11 +78,13 @@ public slots:
     void sendUnloadEvent(int faderIndex);
     void sendStopEvent(int faderIndex, bool value);
     void sendFireEvent(int faderIndex, bool value);
+    void sendBlEvent(bool value);
 
     void sendPageMinusEvent();
     void sendPagePlusEvent();
 
     void updateFaderCount();
+    void setMasterPair();
 
 protected slots:
     void onEosConnectionEstablished();
@@ -91,9 +97,10 @@ private:
     int getMaxFaderPage();
 
 protected:
-    const QString m_bankIndex;
+    QString m_bankIndex;
 
     int m_page;
+    int m_eosVersion;
     QString m_bankLabel;
 
     IntegerAttribute m_numFaders;
@@ -101,14 +108,18 @@ protected:
     QVector<QString> m_faderLabels;
     QVector<qreal> m_faderLevels;
     QVector<qreal> m_externalLevels;
-    QVector<bool> m_externalLevelsValid;
+    QVector<bool> m_externalLevelsValid; // we have no info about midi fader position at app start
     QVector<bool> m_faderSync;
     QVector<bool> m_feedbackInvalid;
 
     BoolAttribute m_catchFaders;
-    BoolAttribute m_pageChangeMode;
-    QTime m_lastExtTime;
+    QVector<QElapsedTimer> m_lastExtTime;
+    QVector<QElapsedTimer> m_lastOscTime;
     BoolAttribute m_feedbackEnabled;
+    BoolAttribute m_masterPair;
+    bool m_wasMaster = false;
+
+    const double m_catchThresh;
 };
 
 #endif // EOSFADERBANKBLOCK_H

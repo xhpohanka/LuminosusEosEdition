@@ -35,6 +35,21 @@ StretchColumn {
             }
         }
     }
+    BlockRow {
+        Text {
+            width: parent.width - 30*dp
+            text: "Map Feedback:"
+        }
+        CheckBox {
+            width: 30*dp
+            active: controller.midiMapping().mapfeedbackEnabled
+            onActiveChanged: {
+                if (active !== controller.midiMapping().mapfeedbackEnabled) {
+                    controller.midiMapping().mapfeedbackEnabled = active
+                }
+            }
+        }
+    }
     StretchText {
         height: 140*dp
         implicitHeight: 0

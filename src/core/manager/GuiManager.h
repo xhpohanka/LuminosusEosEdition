@@ -73,7 +73,7 @@ public slots:
     /**
      * @brief createAndShowWindow creates the main window, loads QML file and shows it
      */
-    void createAndShowWindow();
+    void createAndShowWindow(bool minimized = false);
 
     /**
      * @brief getMainWindow returns pointer to main window

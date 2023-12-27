@@ -8,6 +8,7 @@ EosFaderBankBlock::EosFaderBankBlock(MainController* controller, QString uid)
     : OneOutputBlock(controller, uid)
     , m_bankIndex(QString::number(controller->eosManager()->getNewFaderBankNumber()))
     , m_page(1)
+    , m_eosVersion(0)
     , m_bankLabel("")
     , m_numFaders(this, "numFaders", 10, 1, 24)
     , m_faderLabels(m_numFaders)
@@ -17,8 +18,11 @@ EosFaderBankBlock::EosFaderBankBlock(MainController* controller, QString uid)
     , m_faderSync(m_numFaders, false)
     , m_feedbackInvalid(m_numFaders, false)
     , m_catchFaders(this, "catchFaders", true)
-    , m_pageChangeMode(this, "pageChangeMode", false, false)
+    , m_lastExtTime(m_numFaders)
+    , m_lastOscTime(m_numFaders)
     , m_feedbackEnabled(this, "feedbackEnabled", true)
+    , m_masterPair(this, "masterPair", false)
+    , m_catchThresh(3.0/127)
 {
     connect(m_controller->eosManager(), SIGNAL(connectionEstablished()),
             this, SLOT(onEosConnectionEstablished()));
@@ -27,10 +31,11 @@ EosFaderBankBlock::EosFaderBankBlock(MainController* controller, QString uid)
     connect(controller->eosManager(), SIGNAL(connectionReset()),
             this, SLOT(onConnectionReset()));
     connect(&m_numFaders, &IntegerAttribute::valueChanged, this, &EosFaderBankBlock::updateFaderCount);
+    connect(&m_masterPair, &BoolAttribute::valueChanged, this, &EosFaderBankBlock::setMasterPair);
     connect(m_controller->midi(), SIGNAL(inputConnected()),
             this, SLOT(onMidiConnected()));
 
-    m_lastExtTime.start();
+    setMasterPair();
     sendConfigMessage();
 }
 
@@ -56,10 +61,12 @@ void EosFaderBankBlock::setPageFromGui(int value) {
 void EosFaderBankBlock::setFaderLabelFromOsc(int faderIndex, QString label) {
     if (faderIndex < 0 || faderIndex > m_numFaders - 1) return;
     m_faderLabels[faderIndex] = label;
-    if (label == "Global FX" || label == "Man Time")
-        m_feedbackInvalid[faderIndex] = true;
-    else
-        m_feedbackInvalid[faderIndex] = false;
+    m_feedbackInvalid[faderIndex] = false;
+    if (m_eosVersion < 31) {
+        if (label == "Global FX" || label == "Man Time")
+            m_feedbackInvalid[faderIndex] = true;
+    }
+
     emit faderLabelsChanged();
 }
 
@@ -72,10 +79,17 @@ void EosFaderBankBlock::setFaderLevel(int faderIndex, qreal value) {
     QString message = "/eos/user/1/fader/%1/%2";
     message = message.arg(m_bankIndex, QString::number(faderIndex + 1));
     m_controller->lightingConsole()->sendMessage(message, value);
+    m_lastOscTime[faderIndex].restart();
 }
 
 void EosFaderBankBlock::setFaderLevelFromGui(int faderIndex, qreal value) {
-    m_faderSync[faderIndex] = false;
+    if (m_externalLevelsValid[faderIndex]) {
+        if (abs(m_externalLevels[faderIndex] - value) > m_catchThresh)
+            m_faderSync[faderIndex] = false;
+        else
+            m_faderSync[faderIndex] = true;
+    }
+
     setFaderLevel(faderIndex, value);
 
     // emitting faderLevelsChanged() not actually neccessary
@@ -83,26 +97,33 @@ void EosFaderBankBlock::setFaderLevelFromGui(int faderIndex, qreal value) {
 }
 
 void EosFaderBankBlock::setFaderLevelFromExt(int faderIndex, qreal value) {
+    const double crossThresh = 1.0/1024; // we support 10bit resolution at best (mackie control)
+
     if (m_catchFaders) {
         if (!m_faderSync[faderIndex]) {
             if (m_externalLevelsValid[faderIndex]) {
-                if ((m_externalLevels[faderIndex] <= m_faderLevels[faderIndex] && (value + 0.01) >= m_faderLevels[faderIndex])
-                        || (m_externalLevels[faderIndex] >= m_faderLevels[faderIndex] && (value - 0.01) <= m_faderLevels[faderIndex]))
+                // if last external value is known check crossing
+                if ((m_externalLevels[faderIndex] <= m_faderLevels[faderIndex] && (value + crossThresh) >= m_faderLevels[faderIndex])
+                        || (m_externalLevels[faderIndex] >= m_faderLevels[faderIndex] && (value - crossThresh) <= m_faderLevels[faderIndex]))
                     m_faderSync[faderIndex] = true;
-            }
-            if (abs(value - m_faderLevels[faderIndex]) < 0.02) {
-                m_faderSync[faderIndex] = true;
+            } else {
+                // be more permissive at the start of app
+                // eg. when faders and values starts from zero
+                if (abs(value - m_faderLevels[faderIndex]) < m_catchThresh * 2) {
+                    m_faderSync[faderIndex] = true;
+                }
             }
         }
-        m_externalLevels[faderIndex] = value;
-        m_externalLevelsValid[faderIndex] = true;
 
         if (!m_faderSync[faderIndex])
             return;
     }
 
+    m_externalLevels[faderIndex] = value;
+    m_externalLevelsValid[faderIndex] = true;
+
     setFaderLevel(faderIndex, value);
-    m_lastExtTime.restart();
+    m_lastExtTime[faderIndex].restart();
     emit faderLevelsChanged();
 }
 
@@ -110,11 +131,21 @@ void EosFaderBankBlock::setFaderLevelFromOsc(int faderIndex, qreal value){
     if (faderIndex < 0 || faderIndex > m_numFaders - 1) return;
     if (m_feedbackInvalid[faderIndex]) return;
 
-    m_faderLevels[faderIndex] = limit(0, value, 1);
+    // by docs eos fader levels are sent 3 seconds after last osc command
+    // sometimes however it seems that there are some glitches
+    if (m_lastOscTime[faderIndex].isValid() && m_lastOscTime[faderIndex].elapsed() < 1500) return;
 
     // asynchronous osc feedback can break sync so give it some time
-    if (abs(value - m_externalLevels[faderIndex]) > 0.04 && m_lastExtTime.elapsed() > 200)
-        m_faderSync[faderIndex] = false;
+    if (m_lastExtTime[faderIndex].isValid() && m_lastExtTime[faderIndex].elapsed() > 200) {
+        if (m_externalLevelsValid[faderIndex]) {
+            if (abs(value - m_externalLevels[faderIndex]) > m_catchThresh)
+                m_faderSync[faderIndex] = false;
+            else
+                m_faderSync[faderIndex] = true;
+        }
+    }
+
+    m_faderLevels[faderIndex] = limit(0, value, 1);
 
     emit faderLevelsChanged();
 }
@@ -143,6 +174,11 @@ void EosFaderBankBlock::sendFireEvent(int faderIndex, bool value) {
     m_controller->lightingConsole()->sendMessage(message, value ? 1.0 : 0.0);
 }
 
+void EosFaderBankBlock::sendBlEvent(bool value) {
+    QString message = "/eos/user/1/key/blackout";
+    m_controller->lightingConsole()->sendMessage(message, value ? 1.0 : 0.0);
+}
+
 void EosFaderBankBlock::sendPageMinusEvent() {
     if (m_page == 1) {
         setPageFromGui(getMaxFaderPage());
@@ -161,11 +197,23 @@ void EosFaderBankBlock::sendPagePlusEvent() {
 
 void EosFaderBankBlock::onEosConnectionEstablished() {
     sendConfigMessage();
+
+    QString eosVersion = m_controller->eosManager()->getConsoleVersion();
+    if (eosVersion.startsWith("2.4.")) {
+        m_eosVersion = 24;
+    }
+    else if (eosVersion.startsWith("3.0.")) {
+        m_eosVersion = 30;
+    }
+    else if (eosVersion.startsWith("3.1.")) {
+        m_eosVersion = 31;
+    }
 }
 
 void EosFaderBankBlock::onMidiConnected() {
     m_faderSync.fill(false);
     m_externalLevelsValid.fill(false);
+    sendConfigMessage();
 }
 
 void EosFaderBankBlock::sendConfigMessage() {
@@ -213,11 +261,27 @@ void EosFaderBankBlock::onConnectionReset() {
 }
 
 int EosFaderBankBlock::getMaxFaderPage() {
-    QString eosVersion = m_controller->eosManager()->getConsoleVersion();
-    if (eosVersion.startsWith("2.4.")) {
+    if (m_eosVersion > 23) {
         return 100;
     } else {
         return 30;
+    }
+}
+
+void EosFaderBankBlock::setMasterPair() {
+    if (m_masterPair) {
+        m_numFaders = 2;
+        m_bankIndex = QString::number(0);
+        m_wasMaster = true;
+
+        updateFaderCount();
+    }
+    else {
+        m_bankIndex = QString::number(m_controller->eosManager()->getNewFaderBankNumber());
+        if (m_wasMaster)
+            m_numFaders = 10;
+        m_wasMaster = false;
+        updateFaderCount();
     }
 }
 
@@ -228,6 +292,13 @@ void EosFaderBankBlock::updateFaderCount() {
     m_externalLevelsValid.resize(m_numFaders.getValue());
     m_faderSync.resize(m_numFaders.getValue());
     m_feedbackInvalid.resize(m_numFaders.getValue());
+    m_lastExtTime.resize(m_numFaders.getValue());
+    m_lastOscTime.resize(m_numFaders.getValue());
+
+    for (auto &tim : m_lastExtTime)
+        tim.invalidate();
+    for (auto &tim : m_lastOscTime)
+        tim.invalidate();
 
     m_page = 1;
     setValue(m_page);

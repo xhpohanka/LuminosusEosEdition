@@ -79,7 +79,14 @@ struct MidiEvent {
      * @param message raw data of the message
      * @return a new Midi Event object
      */
-    static MidiEvent FromRawMessage(QString /*portname*/, std::vector<unsigned char>* message);
+    static MidiEvent FromRawMessage(QString /*portname*/, const std::vector<unsigned char> &message);
+
+    uint32_t GetId() const {
+        if (type != 0xe)
+            return type | channel << 8 | target << 16;
+        else
+            return type | channel << 8 | 0 << 16;
+    }
 };
 
 
@@ -157,13 +164,15 @@ public:
 	 * and emits the eventReceived signal
 	 * @param message is the raw Midi data
 	 */
-    void rawMidiCallback(std::vector<unsigned char>* message);
+    void rawMidiCallback(const std::vector<unsigned char> &message);
 
     /**
      * @brief getPortName returns the port name
      * @return name of the port as QString
      */
     QString getPortName() const { return m_portName; }
+
+    bool isOpen() const { return m_input->isPortOpen(); };
 
 signals:
 	/**
@@ -361,10 +370,12 @@ public slots:
 	 * @param target first argument of the message (i.e. program)
 	 */
 	void sendChannelVoiceMessage(unsigned char type, unsigned char channel, unsigned char target);
+    void sendChannelVoiceMessage(const std::vector<uint8_t> &message);
 
     QString getFeedbackAddress(unsigned char type, unsigned char channel, unsigned char target) const;
 
     void sendFeedback(QString addressString, double value);
+    void sendFeedback(uint32_t addressId, double value);
 
     /**
      * @brief onExternalEvent handles an incoming input event and calls associated callbacks

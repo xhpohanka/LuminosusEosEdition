@@ -10,6 +10,36 @@ BlockBase {
     height: 400*dp
     settingsComponent: settings
 
+    Timer {
+        id: blinkTimer
+        interval: 200
+        running: block.attr("catchFaders").val
+        repeat: true
+        property bool state: true
+        property bool stopRequest: false
+
+        onTriggered: {
+            for (var i = 0; i < block.attr("numFaders").val; i++) {
+                if (!block.faderSync[i]) {
+                    if (faderRepeater.itemAt(i).ledState !== state)
+                        faderRepeater.itemAt(i).ledState = state
+                }
+                else {
+                    if (faderRepeater.itemAt(i).ledState !== false)
+                        faderRepeater.itemAt(i).ledState = false
+                }
+            }
+
+            // we need to stop when leds are off
+            if (stopRequest && state == false) {
+                running = false
+                stopRequest = false
+                state = true
+            }
+
+            state = !state
+        }
+    }
 
     StretchColumn {
         anchors.fill: parent
@@ -38,39 +68,37 @@ BlockBase {
                 anchors.rightMargin: 15*dp
 
                 ButtonBottomLine {
+                    id: pageChangeMode
                     width: 80*dp
                     text: "Page:"
-                    onActiveChanged: {
-                        if (active) {
-                            block.attr("pageChangeMode").val = true
-                        } else {
-                            block.attr("pageChangeMode").val = false
-                        }
-                    }
                     mappingID: block.getUid() + "pageChange"
+                    visible: block.attr("masterPair").val === false
                 }
                 ButtonBottomLine {
                     width: 30*dp
                     text: "-"
                     onPress: block.sendPageMinusEvent()
                     mappingID: block.getUid() + "pageMinus"
+                    visible: block.attr("masterPair").val === false
                 }
                 NumericInput {
                     width: 40*dp
                     minimumValue: 1
-                    maximumValue: 30
+                    maximumValue: 100
                     value: block.page
                     onValueChanged: {
                         if (value !== block.page) {
                             block.page = value
                         }
                     }
+                    visible: block.attr("masterPair").val === false
                 }
                 ButtonBottomLine {
                     width: 30*dp
                     text: "+"
                     onPress: block.sendPagePlusEvent()
                     mappingID: block.getUid() + "pagePlus"
+                    visible: block.attr("masterPair").val === false
                 }
             }
 
@@ -90,12 +118,30 @@ BlockBase {
 
             BlockRow {
                 Text {
+                    text: "Master fader pair"
+                    width: parent.width - 30*dp
+                }
+                AttributeCheckbox {
+                    id: masterPair
+                    width: 30*dp
+                    attr: block.attr("masterPair")
+                }
+            }
+
+            BlockRow {
+                Text {
                     text: "Catch external faders:"
                     width: parent.width - 30*dp
                 }
                 AttributeCheckbox {
                     width: 30*dp
                     attr: block.attr("catchFaders")
+                    onActiveChanged: {
+                        if (active)
+                            blinkTimer.running = true
+                        else
+                            blinkTimer.stopRequest = true
+                    }
                 }
             }
             BlockRow {
@@ -107,6 +153,7 @@ BlockBase {
                     implicitWidth: 0
                     attr: block.attr("numFaders")
                 }
+                visible: block.attr("masterPair").val === false
             }
             BlockRow {
                 Text {

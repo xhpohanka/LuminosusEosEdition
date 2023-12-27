@@ -10,6 +10,23 @@ StretchColumn {
 
     property int index
     property bool feedbackEnabled: true
+    property bool ledState: false
+
+    onLedStateChanged: {
+        controller.midiMapping().sendFeedback(fireButton.mappingID, ledState ? 1.0 : 0.0)
+    }
+
+    function is_gm(s) {
+        var patt = /^GM( \(BO\))?/;
+        return patt.test(s)
+    }
+
+    function is_bo(s) {
+        var patt = /^GM \(BO\)/;
+        return patt.test(s)
+    }
+
+    property bool grandmaster: is_gm(block.faderLabels[index])
 
     Text {
         height: 40*dp
@@ -17,6 +34,12 @@ StretchColumn {
         horizontalAlignment: Text.AlignHCenter
         fontSizeMode: Text.Fit
         color: (text[0] === "S") ? "lightgreen" : "white"
+        onTextChanged: {
+            if (is_bo(text))
+                controller.midiMapping().sendFeedback(fireButton.mappingID, 1.0)
+            else
+                controller.midiMapping().sendFeedback(fireButton.mappingID, 0.0)
+        }
     }
     PushButton {
         implicitHeight: 0  // do not stretch
@@ -53,25 +76,23 @@ StretchColumn {
             }
         }
         onExternalValueChanged: {
-            if (externalValue !== block.faderLevels[index]) {
-                block.setFaderLevelFromExt(index, externalValue)
-            }
+            block.setFaderLevelFromExt(index, externalValue)
         }
         mappingID: block.getUid() + "fader" + modelData
-        feedbackEnabled: parent.feedbackEnabled
+        feedbackEnabled: parent.feedbackEnabled && !fireButton.active
     }
     PushButton {
+        id: stopButton
         implicitHeight: 0  // do not stretch
         height: 40*dp
         onActiveChanged: {
-            if (block.attr("pageChangeMode").val === true) {
+            if (pageChangeMode.active) {
                 if (active)
                     block.setPageFromGui(index + 1)
             }
-            else {
+            else if (!grandmaster) {
                 block.sendStopEvent(index, active)
             }
-
         }
 
         showLed: false
@@ -85,9 +106,20 @@ StretchColumn {
         }
     }
     PushButton {
+        id: fireButton
         implicitHeight: 0  // do not stretch
         height: 40*dp
-        onActiveChanged: block.sendFireEvent(index, active)
+        toggle: grandmaster
+        extEnabled: (grandmaster && stopButton.active) || !grandmaster
+        active: is_bo()
+        onActiveChanged: {
+            if (grandmaster) {
+                block.sendBlEvent(1)
+            }
+            else {
+                block.sendFireEvent(index, active)
+            }
+        }
         showLed: false
         mappingID: block.getUid() + "go" + modelData
         Image {

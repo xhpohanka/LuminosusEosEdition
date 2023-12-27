@@ -12,9 +12,10 @@ EosEncoderBlock::EosEncoderBlock(MainController* controller, QString uid)
     , m_learning(false)
     , m_parameterName(this, "parameterName", "pan")
     , m_fineMode(this, "fineMode", false, /*persistent*/ false)
-    , m_active(this, "active", false, true)
+    , m_mode(this, "mode", 0)
     , m_accelerate(this, "accelerate", true, true)
     , m_feedbackEnabled(this, "feedback", true, true)
+    , m_mcu(this, "mcu", false, true)
 {
     connect(m_controller->midi(), SIGNAL(messageReceived(MidiEvent)), this, SLOT(onMidiMessage(MidiEvent)));
     connect(&m_feedbackEnabled, SIGNAL(valueChanged()), this, SLOT(onFeedbackEnabledChanged()));
@@ -45,19 +46,34 @@ void EosEncoderBlock::onMidiMessage(MidiEvent event) {
             // channel and target are correct
             // set value:
             double relativeValue = event.value * 127.0;
-            if (relativeValue > 64) {
-                // value is 7-bit twos complement
-                relativeValue -= 128;
+            if (m_mcu) {
+                if (relativeValue > 64) {
+                    relativeValue = -(relativeValue - 64);
+                }
+
+            } else {
+                if (relativeValue > 64) {
+                    // value is 7-bit twos complement
+                    relativeValue -= 128;
+                }
             }
+
             // accelerate:
             if (m_accelerate)
                 relativeValue = (qAbs(relativeValue) > 1) ? relativeValue * 2 : relativeValue;
 
             QString message;
-            if (!m_active)
-                message = m_fineMode ? "/eos/user/1/wheel/fine/%1" : "/eos/user/1/wheel/coarse/%1";
-            else
+            switch (m_mode) {
+            case 1:
                 message = m_fineMode ? "/eos/active/wheel/fine/%1" : "/eos/active/wheel/coarse/%1";
+                break;
+            case 2:
+                message = "/eos/wheel/level/%1";
+                break;
+            default:
+                message = m_fineMode ? "/eos/user/1/wheel/fine/%1" : "/eos/user/1/wheel/coarse/%1";
+                break;
+            }
 
             message = message.arg(m_parameterName);
             m_controller->lightingConsole()->sendMessage(message, relativeValue);

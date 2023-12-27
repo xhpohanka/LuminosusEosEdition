@@ -21,47 +21,50 @@
 #include "MidiManager.h"
 #include "core/MainController.h"
 
+void RtmidiError( RtMidiError::Type type, const std::string &errorText, void *userData )
+{
+    qWarning() << errorText.c_str() << "\n";
+}
 
-MidiEvent MidiEvent::FromRawMessage(QString /*portName*/, std::vector<unsigned char>* message) {
-	if (message->size() < 2) {
-		// data is too short, return empty event:
-		return MidiEvent {"", 0, 0, 0, 0, false};
-	}
+MidiEvent MidiEvent::FromRawMessage(QString /*portName*/, const std::vector<unsigned char> &message) {
+    if (message.size() < 2) {
+        // data is too short, return empty event:
+        return MidiEvent {"", 0, 0, 0, 0, false};
+    }
 
-	// split message in type, channel, target and value:
-	// (target is the Note key or the ControlChange target)
-	int status = message->at(0);
-	int channel = (status & 0x0f) + 1;
-	int type = (status & 0xf0) >> 4;
-	int target = message->at(1);
+    // split message in type, channel, target and value:
+    // (target is the Note key or the ControlChange target)
+    int status = message[0];
+    int channel = (status & 0x0f) + 1;
+    int type = (status & 0xf0) >> 4;
+    int target = message[1];
 
-	// get value depending on type:
-	double value;
-	bool convertedFromNoteOff = false;
-	if (type == MidiConstants::PROGRAM_CHANGE) {
-		// Program Change doesn't have value, use program number as value:
-		value = 1.0;
-	} else if (type == MidiConstants::NOTE_OFF) {
-		// convert note_off to note_on with value 0:
-		type = MidiConstants::NOTE_ON;
-		value = 0.0;
-		convertedFromNoteOff = true;
-	} else {
-		// value is the last bytes last 7 bits:
-		value = message->at(2) / 127.;
-	}
+    // get value depending on type:
+    double value;
+    bool convertedFromNoteOff = false;
+    switch (type) {
+    case MidiConstants::PROGRAM_CHANGE:
+        // Program Change doesn't have value, use program number as value:
+        value = 1.0;
 
-    // create inputId from status and target:
+        break;
+    case MidiConstants::NOTE_OFF:
+        // convert note_off to note_on with value 0:
+        type = MidiConstants::NOTE_ON;
+        value = 0.0;
+        convertedFromNoteOff = true;
 
-    QString inputId = "%1%2%3";
-    inputId = inputId.arg(type, 3, 10, QChar('0'));
-    inputId = inputId.arg(channel, 3, 10, QChar('0'));
-    inputId = inputId.arg(target, 3, 10, QChar('0'));
-    //inputId = inputId.arg(portName);
-    // -> don't include port name because it changes by the count of connected devices
+        break;
+    case 0xE:
+        value = message[2] / 127. + message[1] / 127. / 127.;
+        break;
+    default:
+        // value is the last bytes last 7 bits:
+        value = message[2] / 127.;
+    }
 
-	MidiEvent event{inputId, value, type, channel, target, convertedFromNoteOff};
-	return event;
+    MidiEvent event{"", value, type, channel, target, convertedFromNoteOff};
+    return event;
 }
 
 // The following code will only be used when the RtMidi library is available on the platform.
@@ -83,6 +86,7 @@ MidiInputDevice::MidiInputDevice(uint portNumber, QObject *parent)
 		m_input->openPort(m_portNumber);
         m_portName = QString::fromStdString(m_input->getPortName(m_portNumber));
         m_input->setCallback(&staticMidiCallback, static_cast<void*>(this));
+        m_input->setErrorCallback(RtmidiError);
     } catch ( RtMidiError &error ) {
 		qCritical() << "An error occured while creating RtMidiIn object:";
         error.printMessage();
@@ -100,6 +104,7 @@ MidiInputDevice::MidiInputDevice(QObject* parent)
 		m_portName = "Luminosus In";
 		m_input->openVirtualPort(m_portName.toStdString());
         m_input->setCallback(&staticMidiCallback, static_cast<void*>(this));
+        m_input->setErrorCallback(RtmidiError);
 	} catch ( RtMidiError &error ) {
 		qCritical() << "An error occured while creating virtual RtMidiIn object:";
 		error.printMessage();
@@ -113,13 +118,14 @@ MidiInputDevice::~MidiInputDevice() {
 
 void MidiInputDevice::staticMidiCallback(double, std::vector<unsigned char>* message, void* instance) {
 	// forward call to non-static method just for convenience:
+    const std::vector<unsigned char> &message_ref = *message;
     MidiInputDevice* device = static_cast<MidiInputDevice*>(instance);
     if (device) {
-        device->rawMidiCallback(message);
+        device->rawMidiCallback(message_ref);
     }
 }
 
-void MidiInputDevice::rawMidiCallback(std::vector<unsigned char> *message) {
+void MidiInputDevice::rawMidiCallback(const std::vector<unsigned char> &message) {
 	MidiEvent event = MidiEvent::FromRawMessage(m_portName, message);
     emit eventReceived(event);
 }
@@ -250,7 +256,7 @@ void MidiManager::refreshInputs() {
     }
     QVector<unsigned int> toDelete;
     for (int i = 0; i < m_inputPortNames.size(); i++) {
-        if (!availablePorts.contains(m_inputPortNames[i])) {
+        if (!availablePorts.contains(m_inputPortNames[i]) || !m_inputs[i]->isOpen()) {
             toDelete.push_back((unsigned int) i);
         }
     }
@@ -307,7 +313,7 @@ void MidiManager::refreshOutputs() {
 
         // ignore blacklisted ports:
         bool blacklisted = false;
-        for (QString blacklistedName: m_portNameBlacklist) {
+        for (QString &blacklistedName: m_portNameBlacklist) {
             if (portName.startsWith(blacklistedName)) {
                 blacklisted = true;
                 break;
@@ -352,6 +358,7 @@ void MidiManager::refreshOutputs() {
             return;
         }
 
+        output->setErrorCallback(RtmidiError);
         m_outputs.push_back(output);
         m_outputPortNames.push_back(portName);
     }
@@ -461,8 +468,16 @@ void MidiManager::sendChannelVoiceMessage(unsigned char type, unsigned char chan
 #ifdef RT_MIDI_AVAILABLE
     static std::vector<unsigned char> message(3);
 	message[0] = (type << 4) | (channel - 1);
-	message[1] = target;
-    message[2] = static_cast<unsigned char>(value * 127);
+    if (type == 0xE) {
+        int v = int(value * 0x7f * 0x7f);
+        message[1] = static_cast<unsigned char>(v % 0x7f);
+        message[2] = static_cast<unsigned char>(v / 0x7f);
+        target = message[1];
+    }
+    else {
+        message[1] = target;
+        message[2] = static_cast<unsigned char>(value * 127);
+    }
 	for (RtMidiOut* output: m_outputs) {
         try {
             output->sendMessage(&message);
@@ -495,6 +510,19 @@ void MidiManager::sendChannelVoiceMessage(unsigned char type, unsigned char chan
 #endif
 }
 
+void MidiManager::sendChannelVoiceMessage(const std::vector<uint8_t> &message) {
+#ifdef RT_MIDI_AVAILABLE
+    for (RtMidiOut* output: m_outputs) {
+        try {
+            output->sendMessage(&message);
+        } catch ( RtMidiError& ) {
+            qWarning("MIDI device not available (probably disconnect).");
+            output->closePort();
+        }
+    }
+#endif
+}
+
 QString MidiManager::getFeedbackAddress(unsigned char type, unsigned char channel, unsigned char target) const {
     QByteArray address;
     address.append(type);
@@ -502,6 +530,14 @@ QString MidiManager::getFeedbackAddress(unsigned char type, unsigned char channe
     address.append(target);
     // convert to Base64 because it will be saved in a JSON file later:
     return QString(address.toBase64());
+}
+
+void MidiManager::sendFeedback(uint32_t addressId, double value) {
+    unsigned char type = addressId & 0xff;
+    unsigned char channel = (addressId >> 8) & 0xff;
+    unsigned char target = (addressId >> 16) & 0xff;
+
+    sendChannelVoiceMessage(type, channel, target, value);
 }
 
 void MidiManager::sendFeedback(QString addressString, double value) {
@@ -517,7 +553,7 @@ void MidiManager::sendFeedback(QString addressString, double value) {
 void MidiManager::onExternalEvent(MidiEvent event) {
     // call nextEvent callback if there is one:
     if (!m_nextEventCallbacks.isEmpty()) {
-        for (auto callback: m_nextEventCallbacks) {
+        for (const auto &callback: m_nextEventCallbacks) {
             callback(event);
         }
         m_nextEventCallbacks.clear();

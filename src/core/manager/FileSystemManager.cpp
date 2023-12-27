@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -54,13 +55,14 @@ bool FileSystemManager::saveFile(QString dir, QString filename, QByteArray conte
         path += dir + "/";
         QDir().mkpath(path);
     }
-    QFile saveFile(path + filename);
+
+    QSaveFile saveFile(path + filename);
     if (!saveFile.open(QIODevice::WriteOnly)) {
         qWarning() << "Couldn't write to file " + path + filename + ": " << saveFile.errorString();
         return false;
     }
     saveFile.write(content);
-    saveFile.close();
+    saveFile.commit();
     return true;
 }
 
