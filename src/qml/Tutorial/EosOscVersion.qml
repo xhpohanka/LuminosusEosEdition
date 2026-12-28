@@ -10,22 +10,16 @@ Item {
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.top
-        anchors.verticalCenterOffset: 60*dp
+        anchors.verticalCenterOffset: 160*dp
         horizontalAlignment: Text.AlignHCenter
 
-        text: "1. Scroll down in the Network section
-in the Shell Settings
-2. Enter the OSC Version below"
-    }
+        text: "For EOS 3.2 and newer:
+        1. Within Eos, go to Settings > System > Show Control > OSC
+        2. Select the OSC version shown under 'OSC TCP Mode'
 
-    Image {
-        anchors.fill: parent
-        anchors.bottomMargin: 80*dp
-        anchors.topMargin: 120*dp
-        anchors.leftMargin: 20*dp
-        anchors.rightMargin: 20*dp
-		source: "qrc:/images/tutorial/eos/shell-osc.jpg"
-        fillMode: Image.PreserveAspectFit
+        For EOS 3.1 and older:
+        1. In the Shell Settings > Network
+        2. Select the OSC version shown"
     }
 
     ComboBox2 {

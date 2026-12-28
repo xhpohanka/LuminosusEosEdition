@@ -23,6 +23,7 @@
 
 #include <QtMath>
 #include <QDataStream>
+#include <QIODevice>
 #include <QByteArray>
 #include <QJsonDocument>
 #include <QJsonObject>

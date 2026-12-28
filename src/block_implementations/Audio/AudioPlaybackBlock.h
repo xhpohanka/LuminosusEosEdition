@@ -5,11 +5,7 @@
 #include "audio/AudioWaveform.h"
 #include "utils.h"
 
-#ifdef USE_VLC_LIB
-#include "audio/AudioPlayerVlc.h"
-#else
 #include "audio/AudioPlayerQt.h"
-#endif
 
 #include <QTimer>
 
@@ -161,11 +157,7 @@ protected:
 
     QTimer m_endPulseTimer;
 
-#ifdef USE_VLC_LIB
-    AudioPlayerVlc m_player;
-#else
     AudioPlayerQt m_player;
-#endif
 
     AudioWaveform m_waveform;
 };
