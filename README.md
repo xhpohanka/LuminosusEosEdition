@@ -1,23 +1,43 @@
-# Luminosus (Eos Edition) - Unofficial Eos Companion App
+# Luminosus (Eos Edition): abandoned
 
-Luminosus (ETC Eos Edition) is the project title for a "companion app" for consoles of the ETC Eos family.
-It can display and edit cue list, fire and react to cues and show fader banks including their labels.
-It is possible to trigger music playback on specific cues and there are simple effects and Sound2Light
-features that can easily be connected to the consoles functions like channels, submasters or groups.
-It can also convert MIDI Note-, Program- and Control-Change-Messages to OSC commands.
+> [!WARNING]
+> **Luminosus is no longer maintained.** The original [ETCLabs project](https://github.com/ETCLabs/LuminosusEosEdition) has not been updated since May 2020, more than six years ago, and is marked "not maintained anymore".
+>
+> **Looking for sound-to-light? Use [Sound2Light](https://github.com/MTLightingDev/Sound2Light) instead.** It is actively maintained and available for Mac and Windows.
 
-It is designed for touch interaction and runs on Windows, Mac, Android and iOS.
+This repository is a fork of the Luminosus source code. It is not a maintained replacement for Luminosus.
 
-## About this ETCLabs Project
-Luminosus (ETC Eos Edition) is open-source software designed to interact with Electronic Theatre Controls products. This is not official ETC software.
-ETC Support is not familiar with this software and will not be able to assist if issues arise.
+## Use Sound2Light for sound-to-light
 
-We also welcome pull requests for bug fixes and feature additions.
+[Sound2Light](https://github.com/MTLightingDev/Sound2Light) listens to live audio and turns it into OSC messages for your lighting console. It has:
 
-# Download
+- Four adjustable frequency bands, plus overall level, silence and tempo (BPM) detection
+- Triggers for channels, submasters, cues, macros and effect rates
+- Built-in message templates for ETC Eos family, Cobalt, ColorSource and Hog 4, and custom messages for anything else that accepts OSC
+- Built-in test signals, so you can try it without a sound source
 
-The current release for Windows, Mac and Android and more information including the manual and changelog is available on the projects website: [www.luminosus.org](https://www.luminosus.org)
+![Sound2Light main window](https://raw.githubusercontent.com/MTLightingDev/Sound2Light/master/doc/screenshot_main_window.png)
 
-# Screenshot
+### Get Sound2Light
 
-![screenshot](https://www.luminosus.org/img/all_blocks.png)
+| System | How to get it |
+|---|---|
+| Mac (Apple Silicon, macOS 26 or later) | [Download from the releases page](https://github.com/MTLightingDev/Sound2Light/releases) |
+| Windows (64-bit) | [Microsoft Store](https://apps.microsoft.com/detail/9N5N133G1KKK), listed as **Sound 2 Light** |
+| Linux | [Build from source](https://github.com/MTLightingDev/Sound2Light/blob/master/doc/building.md) |
+
+New to it? Start with the [quick start](https://github.com/MTLightingDev/Sound2Light#quick-start). Please report Sound2Light problems [in its own repository](https://github.com/MTLightingDev/Sound2Light/issues).
+
+### What Sound2Light does not replace
+
+Sound2Light covers only the sound-to-light part of Luminosus. It does not include the other features, such as cue list editing, fader banks, MIDI conversion or music playback, and it does not run on Android or iOS.
+
+## About Luminosus
+
+Luminosus was an unofficial companion app for ETC Eos family consoles, published through ETCLabs. Its [manual](doc/Manual_en.pdf) and [changelog](doc/Changelog.txt) are still in this repository for reference.
+
+Neither Luminosus nor Sound2Light is official ETC software, and ETC Support cannot help with either.
+
+## License and credits
+
+Luminosus is Copyright (c) 2018 Electronic Theatre Controls, Inc., under the MIT license. See [LICENSE.txt](LICENSE.txt) and [CREDITS.txt](CREDITS.txt).
